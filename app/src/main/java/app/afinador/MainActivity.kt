@@ -2,17 +2,21 @@ package app.afinador
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 /** Pantalla del afinador: nota grande, medidor de cents, instrumento y diapasón. Solo escucha en primer plano. */
 class MainActivity : Activity() {
@@ -30,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var statusCard: LinearLayout
     private lateinit var refValue: TextView
     private lateinit var refLabel: TextView
+    private lateinit var transcribeBtn: TextView
     private var lastFreq: Float? = null
 
     override fun attachBaseContext(base: Context) {
@@ -72,6 +77,10 @@ class MainActivity : Activity() {
         statusCard = Ui.card(c)
         root.addView(statusCard, Ui.lp(c, t = 16))
 
+        transcribeBtn = Ui.secondaryButton(c, "") { toggleTranscription() }
+        root.addView(transcribeBtn, Ui.lp(c, t = 16))
+        renderTranscribeButton()
+
         root.addView(buildReferenceRow(), Ui.lp(c, t = 24, b = 8))
 
         val page = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -91,6 +100,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        Transcription.pause()
         tuner.stop()
         showNothing()
         super.onPause()
@@ -191,11 +201,73 @@ class MainActivity : Activity() {
         refValue.text = getString(R.string.main_hz_value, settings.a4)
     }
 
+    private fun renderTranscribeButton() {
+        transcribeBtn.text = getString(if (Transcription.recording) R.string.transcribe_stop else R.string.transcribe_start)
+    }
+
+    private fun toggleTranscription() {
+        if (Transcription.recording) { Transcription.stop(); renderTranscribeButton(); showTranscript() }
+        else { Transcription.start(SystemClock.elapsedRealtime()); renderTranscribeButton() }
+    }
+
+    private fun transcriptText(): String = TranscriptFormat(names, Lang.locale(this), getString(R.string.transcribe_unit_seconds)) {
+        getString(R.string.main_cents, it)
+    }.text(Transcription.entries)
+
+    /** Muestra el texto transcrito con las acciones copiar, compartir y guardar. */
+    private fun showTranscript() {
+        val text = transcriptText()
+        Ui.dialog(this) {
+            title(getString(R.string.transcribe_title))
+            if (text.isEmpty()) {
+                message(getString(R.string.transcribe_empty))
+            } else {
+                view(Ui.text(this@MainActivity, text, 14f, Ui.TEXT).apply {
+                    typeface = android.graphics.Typeface.MONOSPACE; setTextIsSelectable(true)
+                })
+                primary(getString(R.string.transcribe_copy)) { copyText(text) }
+                secondary(getString(R.string.transcribe_share)) { shareText(text) }
+                secondary(getString(R.string.transcribe_save)) { askSaveLocation() }
+            }
+            cancel(getString(R.string.transcribe_close))
+        }
+    }
+
+    private fun copyText(text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.transcribe_title), text))
+        Toast.makeText(this, R.string.transcribe_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, getString(R.string.transcribe_share)))
+    }
+
+    private fun askSaveLocation() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("text/plain").putExtra(Intent.EXTRA_TITLE, getString(R.string.transcribe_filename))
+        startActivityForResult(intent, REQ_SAVE)
+    }
+
+    @Deprecated("API Activity sin AndroidX")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code, result, data)
+        val uri = data?.data
+        if (code != REQ_SAVE || result != RESULT_OK || uri == null) return
+        val ok = runCatching { contentResolver.openOutputStream(uri)?.use { it.write(transcriptText().toByteArray()) } != null }
+            .getOrDefault(false)
+        Toast.makeText(this, if (ok) R.string.transcribe_saved else R.string.transcribe_save_error, Toast.LENGTH_SHORT).show()
+    }
+
     private fun render(r: Reading) {
         level.progress = (minOf(1f, r.level * 8f) * 100).toInt()
         lastFreq = r.freq
+        Transcription.feed(SystemClock.elapsedRealtime(), r.freq?.let(::noteOf))
         showReading(r.freq)
     }
+
+    private fun noteOf(freq: Float) = Notes.freqToNote(freq, settings.a4.toFloat(), settings.instrument.transposition)
 
     private fun showNothing() { lastFreq = null; level.progress = 0; showReading(null) }
 
@@ -206,7 +278,7 @@ class MainActivity : Activity() {
             centsView.text = ""; hzView.text = ""; meter.cents = null
             return
         }
-        val info = Notes.freqToNote(freq, settings.a4.toFloat(), settings.instrument.transposition)
+        val info = noteOf(freq)
         noteView.text = info.label(names)
         noteView.setTextColor(when (Notes.zone(info.cents)) { 0 -> GREEN; 1 -> AMBER; else -> Ui.TEXT })
         centsView.text = getString(R.string.main_cents, Math.round(info.cents))
@@ -216,6 +288,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_MIC = 1
+        private const val REQ_SAVE = 2
         private const val GREEN = 0xFF7FB77E.toInt()
         private const val AMBER = 0xFFE0A458.toInt()
         private val NOTE_RES = intArrayOf(R.string.note_0, R.string.note_1, R.string.note_2, R.string.note_3,

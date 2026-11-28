@@ -38,4 +38,17 @@
     <string name="note_9">La</string>
     <string name="note_10">La♯</string>
     <string name="note_11">Si</string>
+    <string name="transcribe_start">Transcribir</string>
+    <string name="transcribe_stop">Parar</string>
+    <string name="transcribe_title">Transcripción</string>
+    <string name="transcribe_empty">No se detectó ninguna nota.</string>
+    <string name="transcribe_copy">Copiar</string>
+    <string name="transcribe_copied">Copiado</string>
+    <string name="transcribe_share">Compartir</string>
+    <string name="transcribe_save">Guardar como .txt</string>
+    <string name="transcribe_saved">Guardado</string>
+    <string name="transcribe_save_error">No se pudo guardar el archivo</string>
+    <string name="transcribe_close">Cerrar</string>
+    <string name="transcribe_unit_seconds">s</string>
+    <string name="transcribe_filename">transcripcion.txt</string>
 </resources>

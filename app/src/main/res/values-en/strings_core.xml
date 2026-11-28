@@ -38,4 +38,17 @@
     <string name="note_9">A</string>
     <string name="note_10">A♯</string>
     <string name="note_11">B</string>
+    <string name="transcribe_start">Transcribe</string>
+    <string name="transcribe_stop">Stop</string>
+    <string name="transcribe_title">Transcription</string>
+    <string name="transcribe_empty">No notes were detected.</string>
+    <string name="transcribe_copy">Copy</string>
+    <string name="transcribe_copied">Copied</string>
+    <string name="transcribe_share">Share</string>
+    <string name="transcribe_save">Save as .txt</string>
+    <string name="transcribe_saved">Saved</string>
+    <string name="transcribe_save_error">Could not save the file</string>
+    <string name="transcribe_close">Close</string>
+    <string name="transcribe_unit_seconds">s</string>
+    <string name="transcribe_filename">transcription.txt</string>
 </resources>
